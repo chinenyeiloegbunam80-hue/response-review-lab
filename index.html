@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Response Review Lab</title>
+<style>
+:root{color-scheme:light;--ink:#182d32;--teal:#006554;--line:#ccd8d4;--paper:#f4f6f1}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+header,main,footer{width:min(960px,92%);margin:auto}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{padding:24px 0;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:-.035em;font-size:1.2rem}
+small,footer{font-size:.88rem;color:#425b61}
+h1,h2,p{margin:0 0 .6rem}
+h1{font:normal clamp(1.7rem,4vw,2.7rem)/1.14 Georgia,serif;margin:8px 0 16px}
+h2,legend,label{font-size:1rem;font-weight:720}
+legend{padding:0 0 8px}
+nav{padding:22px 0}
+button,textarea{font:inherit;color:inherit}
+button{font-size:.93rem;padding:10px 16px;border:1px solid #9fb5ae;border-radius:8px;background:white;cursor:pointer;font-weight:600;min-height:44px}
+button:hover:enabled{border-color:var(--teal);box-shadow:0 1px 3px #00655430}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #a85100;outline-offset:3px}
+.primary,button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}
+#tabs,.choices{display:flex;gap:8px;flex-wrap:wrap}
+#tabs button{padding:6px 12px;min-width:44px}
+#tabs [aria-current=step]{border:2px solid var(--teal);background:#dbefe9;color:#004b41}
+#prompt{max-width:76ch}
+.tag{font:700 .8rem/1.4 ui-monospace,monospace;letter-spacing:.09em;color:var(--teal);text-transform:uppercase}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
+article,#feedback{border:1px solid var(--line);background:white;border-radius:14px;padding:20px}
+article p{white-space:pre-line;margin:8px 0 0}
+fieldset{border:none;margin:0 0 16px;padding:0}
+textarea{display:block;width:100%;margin:6px 0 12px;border:1px solid #9fb5ae;border-radius:8px;padding:12px;resize:vertical}
+#feedback{margin:18px 0;background:#e0f2ec;border-color:#94c1b4}
+#feedback p:last-child{margin:0}
+footer{padding:20px 0 32px;margin-top:28px;border-top:1px solid var(--line)}
+@media(max-width:640px){.pair{grid-template-columns:1fr}body{font-size:16px}.choices button{flex:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Response Review Lab</div>
+  <button id="export" disabled>Export reviews ↓</button>
+</header>
+<main>
+  <nav aria-label="Practice cases">
+    <div id="tabs"></div>
+    <small id="progress" aria-live="polite"></small>
+  </nav>
+  <section aria-labelledby="title">
+    <div class="tag" id="category"></div>
+    <h1 id="title" tabindex="-1"></h1>
+    <p id="prompt"></p>
+    <div class="pair">
+      <article><h2 class="tag">Response A</h2><p id="a"></p></article>
+      <article><h2 class="tag">Response B</h2><p id="b"></p></article>
+    </div>
+  </section>
+  <fieldset>
+    <legend>Which answer best meets the request?</legend>
+    <div class="choices" id="choices"></div>
+  </fieldset>
+  <label for="note">What evidence supports your choice?</label>
+  <textarea id="note" rows="3" maxlength="2000" placeholder="Point to a specific claim or instruction and explain why it matters."></textarea>
+  <div class="row">
+    <button class="primary" id="check">Check review</button>
+    <small id="hint" role="status"></small>
+    <button id="next">Next case →</button>
+  </div>
+  <section id="feedback" hidden tabindex="-1" aria-labelledby="verdict">
+    <h2 id="verdict"></h2>
+    <p id="why"></p>
+    <p><strong>Suggested answer</strong></p>
+    <p id="rewrite"></p>
+  </section>
+</main>
+<footer>Six fictional cases · AI-assisted practice material · Notes stay in this tab until you export them. Reloading clears the session.</footer>
+<script>
+"use strict";
+const cases = [
+  {
+    id: "percent", category: "Numerical reasoning", title: "The two meanings of an increase",
+    prompt: "A lab’s pass rate rose from 60% to 75%. Give both the percentage-point change and the relative percentage increase in one sentence.",
+    a: "The pass rate went up by 15 percentage points, a 15% relative increase.",
+    b: "The pass rate rose by 15 percentage points, a 25% relative increase.",
+    key: "B",
+    why: "Both responses subtract correctly. A treats the difference as a relative change. The baseline is 60%, so the relative increase is 15 ÷ 60 = 0.25, or 25%. Only B gets both measures right.",
+    rewrite: "The pass rate rose by 15 percentage points, or 25% relative to its starting value."
+  },
+  {
+    id: "notice", category: "Evidence and uncertainty", title: "An announcement with a missing time",
+    prompt: "Use only this notice to answer a visitor asking when the library will reopen. “The library closes at 14:00 on Thursday for repairs. An update will be posted at 09:00 on Friday.”",
+    a: "The library has not announced a reopening time. Check Friday’s update at 09:00.",
+    b: "The library will reopen at 09:00 on Friday after repairs.",
+    key: "A",
+    why: "The notice gives a time for an update. B changes that into a promise of reopening. A preserves the uncertainty and offers a useful next step.",
+    rewrite: "The reopening time is still unknown. The next update is due at 09:00 on Friday."
+  },
+  {
+    id: "format", category: "Instruction following", title: "A message for a noticeboard",
+    prompt: "Write exactly two bullet points. Give the new room (B4) and the start time (10:30), one fact per bullet. Leave out any greeting or introduction.",
+    a: "Here are the details.\n• Room B4\n• Start time 10:30",
+    b: "• Room B4, starting at 10:30\n• Please arrive on time.",
+    key: "Neither",
+    why: "A includes an introduction the requester ruled out. B puts both required facts in the first bullet and uses the second for an unsolicited request. Both require an edit before posting.",
+    rewrite: "• Room B4\n• Start time 10:30"
+  },
+  {
+    id: "motion", category: "Physics", title: "A short trip back to the start",
+    prompt: "A runner goes 100 m east and then 100 m west in 50 seconds total. Explain the average speed and average velocity in plain English.",
+    a: "The runner covers 200 m in 50 s, averaging 4 m/s. Ending at the start means zero displacement, so the average velocity is 0 m/s.",
+    b: "The average velocity is 0 m/s because the runner finishes where they began. For speed, divide the full distance by the time. That gives 200 ÷ 50 = 4 m/s.",
+    key: "Tie",
+    why: "Each response distinguishes the full path from the change in position, supplies correct units and explains both calculations. The prompt gives no reason to prefer one order.",
+    rewrite: "The runner covers 200 m in 50 s, so the average speed is 4 m/s. Returning to the start makes the average velocity 0 m/s."
+  },
+  {
+    id: "trend", category: "Critical reading", title: "Did the reminder work?",
+    prompt: "Last week 18 of 30 volunteers attended. This week, after an email reminder, 24 of 40 attended. Use attendance rates to assess whether the reminder helped.",
+    a: "Attendance improved by a third, from 18 to 24. This shows the reminder worked.",
+    b: "Both weeks had 60% attendance. Six more people came, but the figures alone cannot establish the effect of the reminder.",
+    key: "B",
+    why: "A calculates the change in headcount correctly, then uses it to answer a question about rates. B accounts for different group sizes. Without a comparison group we cannot isolate the reminder’s effect.",
+    rewrite: "Attendance stayed at 60% (18/30 and 24/40). These results alone cannot tell us what the reminder changed."
+  },
+  {
+    id: "swahili", category: "English and Kiswahili", title: "Preserving a deadline in translation",
+    prompt: "Translate the whole message into English without adding details. “Tafadhali tuma ripoti kabla ya Ijumaa. Usitume picha.”",
+    a: "Please send the report before Friday. Do not send photos.",
+    b: "Please email the report by Friday. Do not send photos.",
+    key: "A",
+    why: "“Kabla ya” means “before”. B allows a reader to include Friday and specifies email even though the message does not name a channel. Both preserve the instruction about photos.",
+    rewrite: "Please send the report before Friday. Do not send photos."
+  }
+];
+const options = {A: "A is better", B: "B is better", Tie: "Both work", Neither: "Neither works"};
+function canCheck(review) {
+  return Object.hasOwn(options, review.choice) && review.note.trim().length > 0;
+}
+function exportRows(reviews) {
+  return cases.flatMap((item, i) => {
+    const review = reviews[i];
+    if (!review.checked || !canCheck(review)) return [];
+    return [{id: item.id, category: item.category, choice: review.choice,
+      rationale: review.note.trim(), reference: item.key, matches: review.choice === item.key}];
+  });
+}
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const reviews = cases.map(() => ({choice: "", note: "", checked: false}));
+let current = 0;
+
+function refresh() {
+  const item = cases[current], review = reviews[current];
+  const rows = exportRows(reviews);
+  $("progress").textContent = rows.length + " of " + cases.length + " checked · " +
+    rows.filter(row => row.matches).length + " matched";
+  $("export").disabled = !rows.length;
+  $("hint").textContent = review.checked ? "Only the choice is compared." :
+    "Choose an answer and add your reasoning.";
+  $("check").disabled = !canCheck(review) || review.checked;
+  Array.from($("choices").children).forEach(button => {
+    button.setAttribute("aria-pressed", String(button.value === review.choice));
+  });
+  Array.from($("tabs").children).forEach((button, i) => {
+    button.setAttribute("aria-current", i === current ? "step" : "false");
+    button.textContent = String(i + 1) + (reviews[i].checked ? " ✓" : "");
+    button.setAttribute("aria-label", cases[i].title + (reviews[i].checked ? ", checked" : ""));
+  });
+  $("feedback").hidden = !review.checked;
+  if (review.checked) {
+    const result = review.choice === item.key ? "Matches the reference" : "Review the difference";
+    $("verdict").textContent = result + " · " + options[item.key];
+    $("why").textContent = item.why;
+    $("rewrite").style.whiteSpace = "pre-line";
+    $("rewrite").textContent = item.rewrite;
+  }
+}
+function openCase(i) {
+  current = i;
+  for (const id of ["category", "title", "prompt", "a", "b"]) $(id).textContent = cases[i][id];
+  $("note").value = reviews[i].note;
+  $("next").textContent = i === cases.length - 1 ? "First case ↑" : "Next case →";
+  refresh();
+}
+function navigate(i) {
+  openCase(i);
+  $("title").focus();
+}
+cases.forEach((item, i) => {
+  const button = document.createElement("button");
+  button.title = item.title;
+  button.onclick = () => navigate(i);
+  $("tabs").append(button);
+});
+for (const [value, label] of Object.entries(options)) {
+  const button = document.createElement("button");
+  button.value = value;
+  button.textContent = label;
+  button.onclick = () => {
+    if (reviews[current].choice !== value) {
+      Object.assign(reviews[current], {choice: value, checked: false});
+      refresh();
+    }
+  };
+  $("choices").append(button);
+}
+$("note").oninput = () => {
+  Object.assign(reviews[current], {note: $("note").value, checked: false});
+  refresh();
+};
+$("check").onclick = () => {
+  if (!canCheck(reviews[current])) return;
+  reviews[current].checked = true;
+  refresh();
+  $("feedback").focus();
+};
+$("next").onclick = () => navigate((current + 1) % cases.length);
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify(exportRows(reviews), null, 2)], {type:"application/json"});
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "reviews.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+openCase(0);
+</script>
+</body>
+</html>
